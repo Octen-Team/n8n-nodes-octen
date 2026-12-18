@@ -414,6 +414,39 @@ const CASES = [
 			items[0].links.length > 0 &&
 			items[0].links.length <= 5,
 	],
+	// The location options: a valid location returns results, and an invalid country gets the API's 400 naming
+	// user_location.country, which proves the location was sent (inside search_options for Broad Search).
+	...[
+		['search', { query: 'best coffee roasters' }, 'web'],
+		['searchPremier', { query: 'best coffee roasters' }, 'web'],
+		[
+			'broadSearch',
+			{ query: 'compare coffee roasters and cafes' },
+			'web',
+			{ maxQueries: 2, count: 2 },
+		],
+		['imageSearch', { inputType: 'text', query: 'golden gate bridge' }, 'image'],
+		['imageSearch', { inputType: 'image', imageUrl }, 'image', {}, 'ByUrl'],
+	].flatMap(([operation, primary, type, extra = {}, suffix = '']) => [
+		[
+			nodeCase(`${operation}${suffix}Location`, {
+				operation,
+				...primary,
+				simplify: true,
+				options: { ...extra, city: 'San Francisco', region: 'California', country: 'US' },
+			}),
+			hasType(type),
+		],
+		[
+			nodeCase(
+				`${operation}${suffix}BadCountry`,
+				{ operation, ...primary, simplify: true, options: { ...extra, country: 'asdf' } },
+				undefined,
+				{ onError: 'continueRegularOutput' },
+			),
+			(items) => items.length === 1 && /user_location\.country/.test(items[0].error ?? ''),
+		],
+	]),
 	...[
 		[
 			'search',
@@ -471,7 +504,7 @@ const unknown = only ? [...only].filter((id) => !CASES.some(([wf]) => wf.id === 
 if (unknown.length > 0) throw new Error(`Unknown case names in --only: ${unknown.join(', ')}`);
 const cases = CASES.filter(([wf]) => selected(wf.id));
 const fixtures = {
-	__IMAGE_URL__: selected('imageByUrl')
+	__IMAGE_URL__: cases.some(([wf]) => JSON.stringify(wf).includes('__IMAGE_URL__'))
 		? (
 				await octen('/image-search', {
 					inputs: [{ type: 'text', data: 'red mid-century sofa' }],

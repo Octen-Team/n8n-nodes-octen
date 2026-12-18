@@ -250,6 +250,24 @@ const includeImages = (path: string[]): OptionSpec => ({
 	description: 'Whether to return the images found on each page',
 });
 
+/** The user's approximate location, sent as user_location with type approximate */
+const locationOptions = (prefix: string[]): OptionSpec[] =>
+	(['city', 'region', 'country', 'timezone'] as const).map((field) => ({
+		name: field,
+		displayName: field === 'timezone' ? 'Time Zone' : field[0].toUpperCase() + field.slice(1),
+		path: [...prefix, 'user_location', field],
+		kind: 'string',
+		default: '',
+		implies: { path: [...prefix, 'user_location', 'type'], value: 'approximate' },
+		description: {
+			city: "The user's approximate location: free text city name",
+			region: "The user's approximate location: free text region, such as a state or province",
+			country:
+				"The user's approximate location: a two-letter ISO 3166-1 alpha-2 country code, or a country name",
+			timezone: "The user's approximate location: an IANA time zone",
+		}[field],
+	}));
+
 /** The options /search takes, which /search-premier and the Broad Search search_options share */
 const webSearchOptions = (prefix: string[]): OptionSpec[] => [
 	{
@@ -279,6 +297,7 @@ const webSearchOptions = (prefix: string[]): OptionSpec[] => [
 	},
 	safesearch([...prefix, 'safesearch']),
 	includeImages([...prefix, 'include_images']),
+	...locationOptions(prefix),
 ];
 
 /** The web result options of Place Search and Design Search, under web_search */
@@ -482,22 +501,7 @@ export const OPERATIONS: OperationSpec[] = [
 		options: [
 			count(['places', 'count'], 20, 'Place Count', 'place cards'),
 			...webResultOptions(false),
-			...(['city', 'region', 'country', 'timezone'] as const).map(
-				(field): OptionSpec => ({
-					name: field,
-					displayName: field === 'timezone' ? 'Time Zone' : field[0].toUpperCase() + field.slice(1),
-					path: ['user_location', field],
-					kind: 'string',
-					default: '',
-					implies: { path: ['user_location', 'type'], value: 'approximate' },
-					description: {
-						city: 'The approximate city of the user, as free text',
-						region: 'The approximate region of the user, such as a state or province',
-						country: 'The country of the user, as an ISO 3166-1 alpha-2 code or free text',
-						timezone: 'The time zone of the user, such as America/Los_Angeles',
-					}[field],
-				}),
-			),
+			...locationOptions([]),
 			{
 				name: 'latitude',
 				displayName: 'Latitude',
@@ -538,7 +542,12 @@ export const OPERATIONS: OperationSpec[] = [
 		action: 'Search images',
 		description: 'Search images by text or by a similar image',
 		endpoint: '/image-search',
-		options: [count(['count'], 10), ...domainOptions([], 10), safesearch(['safesearch'])],
+		options: [
+			count(['count'], 30),
+			...domainOptions([], 10),
+			safesearch(['safesearch']),
+			...locationOptions([]),
+		],
 	},
 	{
 		value: 'videoSearch',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildBody, OctenInputError } from '../nodes/Octen/request';
 
-// Field names and nesting follow testdata/openapi.json (public spec, downloaded 2026-11-21, checked unchanged 2026-11-25).
+// Field names and nesting follow testdata/openapi.json (public spec, downloaded 2026-12-18).
 describe('buildBody', () => {
 	it('sends only the query when no options are set', () => {
 		expect(buildBody('search', { query: 'rust' }, {})).toEqual({ query: 'rust' });
@@ -126,6 +126,53 @@ describe('buildBody', () => {
 			radius: 2000,
 		});
 	});
+
+	// Field placement from testdata/openapi.json (user_location on /search, /search-premier and /image-search);
+	// Broad Search takes it inside search_options, checked against the live API on 2026-12-17.
+	const LOCATION = {
+		city: 'San Francisco',
+		region: 'California',
+		country: 'US',
+		timezone: 'America/Los_Angeles',
+	};
+	const LOCATION_WIRE = { type: 'approximate', ...LOCATION };
+
+	it.each(['search', 'searchPremier'] as const)(
+		'sends the location options of %s at the top level',
+		(operation) => {
+			expect(buildBody(operation, { query: 'q' }, LOCATION)).toEqual({
+				query: 'q',
+				user_location: LOCATION_WIRE,
+			});
+		},
+	);
+
+	it('sends the Image Search location at the top level', () => {
+		expect(buildBody('imageSearch', { query: 'q' }, { country: 'US' })).toMatchObject({
+			user_location: { type: 'approximate', country: 'US' },
+		});
+	});
+
+	it('broad location keeps other search_options', () => {
+		expect(
+			buildBody('broadSearch', { query: 'q' }, { ...LOCATION, count: 3, resultType: 'dynamic' }),
+		).toEqual({
+			query: 'q',
+			search_options: { count: 3, result_type: 'dynamic', user_location: LOCATION_WIRE },
+		});
+	});
+
+	it.each(['search', 'searchPremier', 'broadSearch', 'imageSearch', 'placeSearch'] as const)(
+		'%s sends no user_location when every location option is blank',
+		(operation) => {
+			const body = buildBody(
+				operation,
+				{ query: 'q' },
+				{ city: '', region: '  ', country: '', timezone: '' },
+			);
+			expect(JSON.stringify(body)).not.toContain('user_location');
+		},
+	);
 
 	it('builds the Image Search input from text or an image URL', () => {
 		expect(

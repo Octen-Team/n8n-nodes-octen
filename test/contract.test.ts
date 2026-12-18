@@ -52,14 +52,36 @@ function fieldAt(endpoint: string, path: string[]): Schema | undefined {
 	return schema ? resolve(schema) : undefined;
 }
 
+// Broad Search takes user_location in search_options (checked against the live API on 2026-12-17), but the
+// public spec does not list it yet. Remove these entries once it does; the test below goes red then.
+const NOT_IN_SPEC: Record<string, string[]> = {
+	'/broad-search': ['city', 'region', 'country', 'timezone'].map(
+		(f) => `search_options.user_location.${f}`,
+	),
+};
+
+describe('fields the spec does not list yet', () => {
+	it.each(
+		Object.entries(NOT_IN_SPEC).flatMap(([endpoint, paths]) => paths.map((p) => [endpoint, p])),
+	)('%s %s is still missing from the spec', (endpoint, path) => {
+		expect(fieldAt(endpoint, path.split('.'))).toBeUndefined();
+	});
+});
+
 describe.each(OPERATIONS.map((o) => [o.value, o] as const))('%s', (_name, operation) => {
 	it('calls an endpoint the spec has', () => {
 		expect(spec.paths[operation.endpoint]?.post).toBeDefined();
 	});
 
+	it('has no two options with the same name', () => {
+		const names = operation.options.map((o) => o.name);
+		expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+	});
+
 	it.each(operation.options.map((o) => [o.name, o] as const))(
 		'option %s matches the spec',
 		(_n, option) => {
+			if (NOT_IN_SPEC[operation.endpoint]?.includes(option.path.join('.'))) return;
 			const field = fieldAt(operation.endpoint, option.path);
 			expect(field, option.path.join('.')).toBeDefined();
 			if (option.togglesObject) {
